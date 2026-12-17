@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>各年級人數統計圖表（讀取 CSV）</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --accent: #0f172a;
+      --bar-colors: #3b82f6, #10b981, #f59e0b, #8b5cf6;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 32px 16px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .file-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s, transform 0.1s;
+    }
+
+    .btn:hover {
+      background-color: var(--primary-hover);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-outline {
+      background-color: #fff;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover {
+      background-color: #f8fafc;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .status-banner {
+      background-color: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 24px;
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .status-banner.error {
+      background-color: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
+    .status-banner.success {
+      background-color: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .stat-card .label {
+      color: var(--muted);
+      font-size: 0.875rem;
+      margin-bottom: 6px;
+    }
+
+    .stat-card .value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .stat-card .sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 24px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+
+    .card h2 {
+      font-size: 1.2rem;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: var(--accent);
+    }
+
+    .chart-wrapper {
+      position: relative;
+      height: 320px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 24px 16px 36px 48px;
+      border-bottom: 2px solid var(--border);
+      border-left: 2px solid var(--border);
+    }
+
+    .y-grid {
+      position: absolute;
+      inset: 24px 16px 36px 48px;
+      pointer-events: none;
+    }
+
+    .y-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed #e2e8f0;
+    }
+
+    .y-label {
+      position: absolute;
+      left: -42px;
+      width: 34px;
+      text-align: right;
+      font-size: 0.78rem;
+      color: var(--muted);
+      transform: translateY(-50%);
+    }
+
+    .bars-area {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      gap: 20px;
+    }
+
+    .bar-group {
+      flex: 1;
+      max-width: 110px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      position: relative;
+    }
+
+    .bar {
+      width: 100%;
+      max-width: 68px;
+      border-radius: 10px 10px 0 0;
+      transition: height 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s, filter 0.2s;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .bar:hover {
+      filter: brightness(1.08);
+      transform: translateY(-3px);
+    }
+
+    .bar-value {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .bar-label {
+      position: absolute;
+      bottom: -28px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .tooltip {
+      position: fixed;
+      background: #0f172a;
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -120%);
+      transition: opacity 0.15s;
+      z-index: 50;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background-color: #f8fafc;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.875rem;
+    }
+
+    td {
+      font-size: 0.95rem;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .progress-bg {
+      width: 100%;
+      max-width: 180px;
+      height: 8px;
+      background-color: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.6s ease;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 40px 16px;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>各年級學生人數統計</h1>
+        <p>自動讀取同目錄的 <code>08-02.csv</code>，或手動選擇 CSV 檔案更新圖表</p>
+      </div>
+      <div class="file-controls">
+        <label for="csvFileInput" class="btn">
+          選擇 08-02.csv 檔案
+        </label>
+        <input type="file" id="csvFileInput" accept=".csv,text/csv" />
+        <button id="reloadBtn" class="btn btn-outline" type="button">重新讀取</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="status-banner">
+      <span id="statusText">正在嘗試讀取 08-02.csv...</span>
+    </div>
+
+    <section class="summary-grid">
+      <div class="stat-card">
+        <div class="label">總人數</div>
+        <div class="value" id="totalCount">-</div>
+        <div class="sub">四個年級合計</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">平均人數</div>
+        <div class="value" id="avgCount">-</div>
+        <div class="sub">各年級平均值</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">最多人數年級</div>
+        <div class="value" id="maxGrade">-</div>
+        <div class="sub" id="maxCount">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">最少人數年級</div>
+        <div class="value" id="minGrade">-</div>
+        <div class="sub" id="minCount">-</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>人數長條圖</h2>
+      <div id="chartContainer" class="chart-wrapper">
+        <div id="yGrid" class="y-grid"></div>
+        <div id="barsArea" class="bars-area">
+          <div class="empty-state">尚未載入數據</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>詳細數據與佔比</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>年級</th>
+            <th>人數</th>
+            <th>佔總人數比例</th>
+            <th>視覺化佔比</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr>
+            <td colspan="4" class="empty-state">尚未載入數據</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      資料來源：<code>08-02.csv</code>（格式：年級,人數）
+    </footer>
+  </div>
+
+  <div id="tooltip" class="tooltip"></div>
+
+  <script>
+    const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"];
+    const statusBanner = document.getElementById("statusBanner");
+    const statusText = document.getElementById("statusText");
+    const fileInput = document.getElementById("csvFileInput");
+    const reloadBtn = document.getElementById("reloadBtn");
+    const tooltip = document.getElementById("tooltip");
+
+    function setStatus(message, type = "info") {
+      statusText.textContent = message;
+      statusBanner.className = "status-banner" + (type === "error" ? " error" : type === "success" ? " success" : "");
+    }
+
+    function parseCSV(text) {
+      // 移除 UTF-8 BOM
+      const cleanText = text.replace(/^﻿/, "").trim();
+      const lines = cleanText.split(/?
+/).filter((line) => line.trim() !== "");
+      if (lines.length < 2) {
+        throw new Error("CSV 內容不足，請確認至少包含標題列與一筆資料。");
+      }
+
+      const data = [];
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(",");
+        if (parts.length < 2) continue;
+        const grade = parts[0].trim();
+        const count = Number(parts[1].trim());
+        if (grade && !Number.isNaN(count)) {
+          data.push({ grade, count });
+        }
+      }
+
+      if (data.length === 0) {
+        throw new Error("找不到有效的「年級,人數」數值資料。");
+      }
+      return data;
+    }
+
+    function renderDashboard(data) {
+      const total = data.reduce((sum, item) => sum + item.count, 0);
+      const avg = total / data.length;
+      const maxItem = data.reduce((a, b) => (b.count > a.count ? b : a));
+      const minItem = data.reduce((a, b) => (b.count < a.count ? b : a));
+
+      document.getElementById("totalCount").textContent = `${total} 人`;
+      document.getElementById("avgCount").textContent = `${avg.toFixed(1)} 人`;
+      document.getElementById("maxGrade").textContent = maxItem.grade;
+      document.getElementById("maxCount").textContent = `${maxItem.count} 人`;
+      document.getElementById("minGrade").textContent = minItem.grade;
+      document.getElementById("minCount").textContent = `${minItem.count} 人`;
+
+      // 繪製 Y 軸網格線（以 10 的倍數向上取整）
+      const maxVal = Math.max(Math.ceil(maxItem.count / 10) * 10, 10);
+      const yGrid = document.getElementById("yGrid");
+      yGrid.innerHTML = "";
+      const steps = 5;
+      for (let i = 0; i <= steps; i++) {
+        const value = Math.round((maxVal / steps) * i);
+        const bottomPercent = (i / steps) * 100;
+        const line = document.createElement("div");
+        line.className = "y-line";
+        line.style.bottom = `${bottomPercent}%`;
+
+        const label = document.createElement("span");
+        label.className = "y-label";
+        label.textContent = value;
+        line.appendChild(label);
+        yGrid.appendChild(line);
+      }
+
+      // 繪製長條圖
+      const barsArea = document.getElementById("barsArea");
+      barsArea.innerHTML = "";
+      data.forEach((item, index) => {
+        const color = COLORS[index % COLORS.length];
+        const heightPercent = (item.count / maxVal) * 100;
+        const ratio = ((item.count / total) * 100).toFixed(1);
+
+        const group = document.createElement("div");
+        group.className = "bar-group";
+
+        const valLabel = document.createElement("div");
+        valLabel.className = "bar-value";
+        valLabel.textContent = `${item.count}人`;
+
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        bar.style.backgroundColor = color;
+        bar.style.height = "0%";
+
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            bar.style.height = `${heightPercent}%`;
+          }, index * 80);
+        });
+
+        bar.addEventListener("mousemove", (e) => {
+          tooltip.style.opacity = "1";
+          tooltip.style.left = `${e.clientX}px`;
+          tooltip.style.top = `${e.clientY}px`;
+          tooltip.textContent = `${item.grade}：${item.count} 人（佔 ${ratio}%）`;
+        });
+        bar.addEventListener("mouseleave", () => {
+          tooltip.style.opacity = "0";
+        });
+
+        const nameLabel = document.createElement("div");
+        nameLabel.className = "bar-label";
+        nameLabel.textContent = item.grade;
+
+        group.appendChild(valLabel);
+        group.appendChild(bar);
+        group.appendChild(nameLabel);
+        barsArea.appendChild(group);
+      });
+
+      // 繪製詳細表格
+      const tableBody = document.getElementById("tableBody");
+      tableBody.innerHTML = "";
+      data.forEach((item, index) => {
+        const color = COLORS[index % COLORS.length];
+        const ratio = ((item.count / total) * 100).toFixed(1);
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${item.grade}</strong></td>
+          <td>${item.count} 人</td>
+          <td>${ratio}%</td>
+          <td>
+            <div class="progress-bg">
+              <div class="progress-fill" style="width: ${ratio}%; background-color: ${color};"></div>
+            </div>
+          </td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    }
+
+    async function loadFromFetch() {
+      try {
+        const response = await fetch("08-02.csv", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const text = await response.text();
+        const data = parseCSV(text);
+        renderDashboard(data);
+        setStatus("已成功自動讀取同目錄的 08-02.csv！", "success");
+      } catch (err) {
+        setStatus(
+          "無法自動讀取 08-02.csv（若直接雙擊開啟 HTML，請點擊右上方「選擇 08-02.csv 檔案」手動載入，或透過本機伺服器開啟）。",
+          "error"
+        );
+      }
+    }
+
+    fileInput.addEventListener("change", (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = parseCSV(e.target.result);
+          renderDashboard(data);
+          setStatus(`已手動載入檔案：${file.name}`, "success");
+        } catch (err) {
+          setStatus(`讀取失敗：${err.message}`, "error");
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    reloadBtn.addEventListener("click", loadFromFetch);
+
+    // 網頁載入時自動嘗試讀取 08-02.csv
+    loadFromFetch();
+  </script>
+</body>
+</html>
